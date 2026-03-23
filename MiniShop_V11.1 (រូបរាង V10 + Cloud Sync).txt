@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>មីនីសប V11.1 - Cloud Edition</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root { --primary: #1a73e8; --success: #27ae60; --danger: #ea4335; --warning: #fbbc04; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', 'Kantumruy Pro', sans-serif; background: var(--bg); margin: 0; padding: 15px; }
+        .container { max-width: 600px; margin: auto; }
+        .grand-card { background: linear-gradient(135deg, #1a73e8, #0d47a1); color: white; padding: 20px; border-radius: 20px; text-align: center; margin-bottom: 15px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+        .bank-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .bank-card { background: white; padding: 12px; border-radius: 15px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-top: 4px solid #ddd; }
+        .section-white { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; margin-bottom: 10px; box-sizing: border-box; font-size: 14px; }
+        .btn-save { width: 100%; padding: 15px; background: var(--primary); color: white; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 16px; transition: 0.3s; }
+        .btn-save:disabled { background: #ccc; cursor: not-allowed; }
+        .history-item { background: white; padding: 12px; border-radius: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 4px rgba(0,0,0,0.02); border-left: 5px solid var(--primary); }
+        .rate-box { font-size: 12px; text-align: center; margin-bottom: 15px; color: #666; }
+        #exRate { width: 80px; padding: 5px; text-align: center; display: inline-block; margin: 0; }
+        .sync-status { font-size: 11px; text-align: center; margin-bottom: 5px; font-weight: bold; padding: 5px; border-radius: 5px; }
+        .status-ready { color: var(--success); }
+        .status-loading { color: var(--warning); animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+        .ctl-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+        .btn-ctl { padding: 12px; border-radius: 10px; border: 1px solid #ccc; background: white; cursor: pointer; font-size: 12px; font-weight: 500; }
+        .del-btn { color: #ccc; cursor: pointer; font-size: 18px; padding-left: 10px; }
+        .del-btn:hover { color: var(--danger); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="syncStatus" class="sync-status status-ready">✅ ប្រព័ន្ធរួចរាល់</div>
+    
+    <div class="grand-card">
+        <h2 style="margin:0; font-size:13px; opacity:0.8;">សមតុល្យរួមទាំងអស់ (Cloud)</h2>
+        <div style="display:flex; justify-content:space-around; margin-top:15px;">
+            <div><span style="font-size:11px;">រៀល (KHR)</span><div id="TotalKHR" style="font-size:22px; font-weight:bold;">0 ៛</div></div>
+            <div><span style="font-size:11px;">ដុល្លារ (USD)</span><div id="TotalUSD" style="font-size:22px; font-weight:bold;">$ 0.00</div></div>
+        </div>
+    </div>
+
+    <div class="bank-grid" id="bankCards"></div>
+
+    <div class="rate-box">អត្រាប្តូរប្រាក់: 1$ = <input type="text" id="exRate" value="4,100" oninput="format(this); updateUI()"> ៛</div>
+
+    <div class="section-white">
+        <form id="entryForm">
+            <input type="text" id="desc" placeholder="បរិយាយប្រតិបត្តិការ..." required>
+            <select id="type" onchange="toggleForm()">
+                <option value="income" selected>➕ ចំណូល / ចំណាយ</option>
+                <option value="transfer">🔁 បង្វិលលុយ / ប្តូរប្រាក់ (Smart)</option>
+            </select>
+            
+            <div id="incomeForm">
+                <div style="background:#f9f9f9; padding:10px; border-radius:10px; margin-bottom:10px;">
+                    <div style="display:flex; gap:5px; margin-bottom:5px;"><label style="width:70px; font-size:11px;">Cash:</label><input type="text" id="iCashK" placeholder="៛" oninput="format(this)"><input type="text" id="iCashU" placeholder="$" oninput="format(this)"></div>
+                    <div style="display:flex; gap:5px; margin-bottom:5px;"><label style="width:70px; font-size:11px;">ABA:</label><input type="text" id="iAbaK" placeholder="៛" oninput="format(this)"><input type="text" id="iAbaU" placeholder="$" oninput="format(this)"></div>
+                    <div style="display:flex; gap:5px;"><label style="width:70px; font-size:11px;">ACL:</label><input type="text" id="iAclK" placeholder="៛" oninput="format(this)"><input type="text" id="iAclU" placeholder="$" oninput="format(this)"></div>
+                </div>
+                <select id="subType"><option value="income">ប្រភេទ៖ ចំណូល (បូកចូល)</option><option value="expense">ប្រភេទ៖ ចំណាយ (ដកចេញ)</option></select>
+            </div>
+
+            <div id="transferForm" style="display:none; background:#eef2f7; padding:15px; border-radius:12px; margin-bottom:10px;">
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <div style="flex:1">
+                        <small>ដកចេញ</small>
+                        <select id="fAcc"><option value="ABA">ABA</option><option value="Cash">Cash</option><option value="ACLEDA">ACLEDA</option></select>
+                        <input type="text" id="fAmt" placeholder="ចំនួន" oninput="format(this); smartCalc(true)">
+                        <select id="fCur" onchange="smartCalc(true)"><option value="USD">$</option><option value="KHR">៛</option></select>
+                    </div>
+                    <div style="font-size:20px; margin-top:15px;">⮕</div>
+                    <div style="flex:1">
+                        <small>ចូលទៅ</small>
+                        <select id="tAcc"><option value="Cash">Cash</option><option value="ABA">ABA</option><option value="ACLEDA">ACLEDA</option></select>
+                        <input type="text" id="tAmt" placeholder="ចំនួន" oninput="format(this); smartCalc(false)">
+                        <select id="tCur" onchange="smartCalc(true)"><option value="KHR">៛</option><option value="USD">$</option></select>
+                    </div>
+                </div>
+            </div>
+            <button type="submit" id="saveBtn" class="btn-save">💾 រក្សាទុកទៅ Cloud</button>
+        </form>
+    </div>
+
+    <div id="historyBody"></div>
+
+    <div class="ctl-group">
+        <button class="btn-ctl" onclick="loadDataFromCloud()">🔄 ទាញទិន្នន័យថ្មី</button>
+        <button class="btn-ctl" style="background:#1d6f42; color:white;" onclick="exportToExcel()">📊 Excel</button>
+        <button class="btn-ctl" onclick="exportJSON()">📤 Backup JSON</button>
+        <label class="btn-ctl" style="text-align:center;">📥 Import<input type="file" style="display:none" onchange="importJSON(event)"></label>
+        <button class="btn-ctl" style="grid-column: span 2; color:var(--danger); border-color:var(--danger)" onclick="clearAllData()">🗑 សម្អាតទិន្នន័យទាំងអស់</button>
+    </div>
+</div>
+
+<script>
+    // 🔗 ដាក់ URL របស់បងនៅទីនេះ
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwzPL9L0HeSJzkceD265mIBYfySaXI2ic1GSmdy8bGOrHzHryXtdW45AiGphOXoZhzO/exec'; 
+
+    let data = JSON.parse(localStorage.getItem('minishop_v11')) || [];
+
+    function format(el) {
+        if (el.value.endsWith('.')) return;
+        let v = el.value.replace(/,/g, '');
+        if (!isNaN(v) && v !== "") el.value = v.split('.').map((s,i)=>i===0?Number(s).toLocaleString():s).join('.');
+    }
+    function getR(id) { return parseFloat(document.getElementById(id).value.replace(/,/g, '')) || 0; }
+    
+    function toggleForm() { 
+        const isT = document.getElementById('type').value === 'transfer';
+        document.getElementById('incomeForm').style.display = isT ? 'none' : 'block';
+        document.getElementById('transferForm').style.display = isT ? 'block' : 'none';
+    }
+
+    function smartCalc(isFromTrigger) {
+        const rate = getR('exRate') || 4100;
+        const fCur = document.getElementById('fCur').value;
+        const tCur = document.getElementById('tCur').value;
+        if (isFromTrigger) {
+            let val = getR('fAmt');
+            let res = (fCur === 'USD' && tCur === 'KHR') ? val * rate : (fCur === 'KHR' && tCur === 'USD') ? val / rate : val;
+            document.getElementById('tAmt').value = (tCur === 'USD' ? res.toFixed(2) : Math.round(res)).toLocaleString();
+        } else {
+            let val = getR('tAmt');
+            let res = (tCur === 'USD' && fCur === 'KHR') ? val * rate : (tCur === 'KHR' && fCur === 'USD') ? val / rate : val;
+            document.getElementById('fAmt').value = (fCur === 'USD' ? res.toFixed(2) : Math.round(res)).toLocaleString();
+        }
+    }
+
+    document.getElementById('entryForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = document.getElementById('type').value;
+        let entry = { id: Date.now(), date: new Date().toLocaleString('km-KH'), desc: document.getElementById('desc').value, type: type };
+        
+        if(type === 'income') {
+            entry.subType = document.getElementById('subType').value;
+            entry.amounts = { Cash: {K:getR('iCashK'), U:getR('iCashU')}, ABA: {K:getR('iAbaK'), U:getR('iAbaU')}, ACLEDA: {K:getR('iAclK'), U:getR('iAclU')} };
+        } else {
+            entry.fromAcc = document.getElementById('fAcc').value; entry.toAcc = document.getElementById('tAcc').value;
+            entry.fromAmt = getR('fAmt'); entry.fromCur = document.getElementById('fCur').value;
+            entry.toAmt = getR('tAmt'); entry.toCur = document.getElementById('tCur').value;
+        }
+
+        data.push(entry);
+        updateUI();
+
+        if (SCRIPT_URL !== 'YOUR_SCRIPT_URL_HERE') {
+            await syncToCloud("save", entry);
+        }
+
+        e.target.reset();
+        document.getElementById('type').value = 'income';
+        toggleForm();
+    });
+
+    async function syncToCloud(action, entry) {
+        const status = document.getElementById('syncStatus');
+        status.innerText = "⌛ កំពុងរក្សាទុកទៅ Cloud...";
+        status.className = "sync-status status-loading";
+        
+        try {
+            await fetch(SCRIPT_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                body: JSON.stringify({ action: action, ...entry })
+            });
+            status.innerText = "✅ Cloud Synced";
+            status.className = "sync-status status-ready";
+        } catch (e) {
+            status.innerText = "❌ បរាជ័យ Cloud";
+            status.className = "sync-status";
+        }
+    }
+
+    async function loadDataFromCloud() {
+        if (SCRIPT_URL === 'YOUR_SCRIPT_URL_HERE') return;
+        const status = document.getElementById('syncStatus');
+        status.innerText = "🔄 កំពុងទាញទិន្នន័យ...";
+        status.className = "sync-status status-loading";
+        try {
+            const res = await fetch(SCRIPT_URL);
+            const cloudRows = await res.json();
+            if (cloudRows.length > 1) {
+                data = cloudRows.slice(1).map(row => {
+                    let item = JSON.parse(row[3]);
+                    item.date = row[0]; item.desc = row[1]; item.type = row[2];
+                    return item;
+                });
+                updateUI();
+            }
+            status.innerText = "✅ ទាញទិន្នន័យរួចរាល់";
+            status.className = "sync-status status-ready";
+        } catch (e) {
+            status.innerText = "❌ មិនអាចទាញទិន្នន័យបាន";
+            status.className = "sync-status";
+        }
+    }
+
+    function deleteItem(id) {
+        if(confirm('តើបងចង់លុបទិន្នន័យនេះមែនទេ?')) {
+            data = data.filter(i => i.id !== id);
+            updateUI();
+            // បើចង់ឱ្យលុបក្នុង Cloud ដែរ ត្រូវបន្ថែម Logic ក្នុង Apps Script
+        }
+    }
+
+    function updateUI() {
+        localStorage.setItem('minishop_v11', JSON.stringify(data));
+        const body = document.getElementById('historyBody'); body.innerHTML = '';
+        let bal = { CashK:0, CashU:0, ABAK:0, ABAU:0, ACLEDAK:0, ACLEDAU:0 };
+
+        data.slice().reverse().forEach(item => {
+            let detail = "", isInc = item.subType === 'income';
+            if(item.type === 'income') {
+                for (let b in item.amounts) {
+                    let k = item.amounts[b].K, u = item.amounts[b].U;
+                    if(k||u) { bal[b+'K']+=isInc?k:-k; bal[b+'U']+=isInc?u:-u; detail+=`<div>${b}: ${k?k.toLocaleString()+'៛':''} ${u?'$'+u:''}</div>`; }
+                }
+                detail = `<span style="color:${isInc? 'green':'red'}">${detail}</span>`;
+            } else {
+                bal[item.fromAcc+(item.fromCur==='KHR'?'K':'U')] -= item.fromAmt;
+                bal[item.toAcc+(item.toCur==='KHR'?'K':'U')] += item.toAmt;
+                detail = `<span style="color:blue">🔁 ${item.fromAcc}⮕${item.toAcc}<br>${item.fromAmt.toLocaleString()}${item.fromCur}⮕${item.toAmt.toLocaleString()}${item.toCur}</span>`;
+            }
+            body.insertAdjacentHTML('beforeend', `<div class="history-item"><div><strong>${item.desc}</strong><br><small style="color:#999">${item.date}</small></div><div style="display:flex;align-items:center;"><div style="text-align:right; font-size:11px;">${detail}</div><div class="del-btn" onclick="deleteItem(${item.id})">×</div></div></div>`);
+        });
+
+        let cardH = "";
+        [['Cash','#f39c12'],['ABA','#1a73e8'],['ACLEDA','#003a70']].forEach(([b,c]) => {
+            cardH += `<div class="bank-card" style="border-top-color:${c}"><div style="font-size:10px;color:#666">${b}</div><div style="color:#d35400; font-weight:bold;">${Math.round(bal[b+'K']).toLocaleString()}៛</div><div style="color:#27ae60; font-weight:bold;">$${bal[b+'U'].toLocaleString(undefined,{minimumFractionDigits:2})}</div></div>`;
+        });
+        document.getElementById('bankCards').innerHTML = cardH;
+        document.getElementById('TotalKHR').innerText = Math.round(bal.CashK+bal.ABAK+bal.ACLEDAK).toLocaleString() + ' ៛';
+        document.getElementById('TotalUSD').innerText = '$ ' + (bal.CashU+bal.ABAU+bal.ACLEDAU).toLocaleString(undefined,{minimumFractionDigits:2});
+    }
+
+    function exportJSON() {
+        const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `backup_v11.json`; a.click();
+    }
+    function importJSON(e) {
+        const reader = new FileReader();
+        reader.onload = (ev) => { data = JSON.parse(ev.target.result); updateUI(); };
+        reader.readAsText(e.target.files[0]);
+    }
+    function clearAllData() { if(confirm('លុបទាំងអស់?')) { data = []; updateUI(); } }
+    function exportToExcel() {
+        const ws = XLSX.utils.json_to_sheet(data);
+        const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Report");
+        XLSX.writeFile(wb, "MiniShop_Report.xlsx");
+    }
+
+    updateUI();
+    window.onload = loadDataFromCloud;
+</script>
+</body>
+</html>
